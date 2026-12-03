@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 
-const API = "http://localhost:8000/api/v1";
+const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 
 interface UsuarioSesion {
   id_usuario: number;
@@ -21,8 +21,8 @@ export default function BooyaApp() {
   const [alerta, setAlerta] = useState<{ tipo: "ok" | "err"; texto: string } | null>(null);
 
   // Formularios Auth
-  const [correo, setCorreo] = useState("admin@booya.mx");
-  const [password, setPassword] = useState("Booya2026!");
+  const [correo, setCorreo] = useState("");
+  const [password, setPassword] = useState("");
   const [regForm, setRegForm] = useState({ nombre: "", apellidos: "", correo: "", telefono: "", password: "" });
 
   // Estados de Datos
@@ -37,7 +37,7 @@ export default function BooyaApp() {
   // Proceso Reservar Cita
   const [selServicio, setSelServicio] = useState<number | null>(null);
   const [selBarbero, setSelBarbero] = useState<number | null>(null);
-  const [selFecha, setSelFecha] = useState<string>(new Date(Date.now() + 86400000).toISOString().split("T")[0]);
+  const [selFecha, setSelFecha] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
   const [msgSlots, setMsgSlots] = useState<string>("");
   const [selHora, setSelHora] = useState<string | null>(null);
@@ -54,8 +54,8 @@ export default function BooyaApp() {
 
   // Filtros Agenda y Reporte
   const [filtroFechaAgenda, setFiltroFechaAgenda] = useState<string>("");
-  const [repInicio, setRepInicio] = useState<string>(new Date(Date.now() - 7 * 86400000).toISOString().split("T")[0]);
-  const [repFin, setRepFin] = useState<string>(new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0]);
+  const [repInicio, setRepInicio] = useState("");
+  const [repFin, setRepFin] = useState("");
   const [repBarbero, setRepBarbero] = useState<string>("");
 
   const notificar = (texto: string, tipo: "ok" | "err" = "ok") => {
@@ -80,6 +80,11 @@ export default function BooyaApp() {
         method: "POST",
         body: JSON.stringify({ correo, password }),
       });
+      const now = Date.now();
+      const day = 86_400_000;
+      setSelFecha(new Date(now + day).toISOString().slice(0, 10));
+      setRepInicio(new Date(now - 7 * day).toISOString().slice(0, 10));
+      setRepFin(new Date(now + 7 * day).toISOString().slice(0, 10));
       setToken(data.access_token);
       setUsuario(data.usuario);
       if (data.usuario.rol === "administrador") setVista("reportes");
@@ -288,23 +293,6 @@ export default function BooyaApp() {
                 Entrar al Sistema
               </button>
 
-              <div className="pt-4 border-t border-zinc-800">
-                <p className="text-xs text-zinc-400 mb-2 text-center">Accesos rápidos por rol (Demo Unidad 4):</p>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <button type="button" onClick={() => { setCorreo("admin@booya.mx"); setPassword("Booya2026!"); }}
-                    className="rounded bg-zinc-800 hover:bg-zinc-700 py-1.5 px-2 text-amber-400 border border-zinc-700">
-                    Admin
-                  </button>
-                  <button type="button" onClick={() => { setCorreo("mateo@booya.mx"); setPassword("Booya2026!"); }}
-                    className="rounded bg-zinc-800 hover:bg-zinc-700 py-1.5 px-2 text-sky-400 border border-zinc-700">
-                    Barbero
-                  </button>
-                  <button type="button" onClick={() => { setCorreo("cliente@booya.mx"); setPassword("Booya2026!"); }}
-                    className="rounded bg-zinc-800 hover:bg-zinc-700 py-1.5 px-2 text-emerald-400 border border-zinc-700">
-                    Cliente
-                  </button>
-                </div>
-              </div>
             </form>
           ) : (
             <form onSubmit={handleRegistro} className="space-y-3">
