@@ -48,7 +48,7 @@ export default function BooyaApp() {
 
   // CRUD 2: Barberos y Descansos
   const [barbForm, setBarbForm] = useState({
-    nombre: "", apellidos: "", correo: "", telefono: "", especialidad: "", biografia: "", servicios_ids: [1, 2],
+    nombre: "", apellidos: "", correo: "", telefono: "", password: "", especialidad: "", biografia: "", servicios_ids: [] as number[],
   });
   const [descansoForm, setDescansoForm] = useState({ id_barbero: 1, fecha: "", motivo: "Descanso programado" });
 
@@ -82,9 +82,14 @@ export default function BooyaApp() {
       });
       const now = Date.now();
       const day = 86_400_000;
-      setSelFecha(new Date(now + day).toISOString().slice(0, 10));
-      setRepInicio(new Date(now - 7 * day).toISOString().slice(0, 10));
-      setRepFin(new Date(now + 7 * day).toISOString().slice(0, 10));
+      const localDay = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit",
+      });
+      const tomorrow = new Date(localDay.format(now + day) + "T12:00:00Z");
+      if (tomorrow.getUTCDay() === 0) tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      setSelFecha(tomorrow.toISOString().slice(0, 10));
+      setRepInicio(localDay.format(now - 7 * day));
+      setRepFin(localDay.format(now + 7 * day));
       setToken(data.access_token);
       setUsuario(data.usuario);
       if (data.usuario.rol === "administrador") setVista("reportes");
@@ -112,6 +117,18 @@ export default function BooyaApp() {
   const cerrarSesion = () => {
     setToken(null);
     setUsuario(null);
+    setAlerta(null);
+    setSelServicio(null);
+    setSelBarbero(null);
+    setSelHora(null);
+    setSlots([]);
+    setNotificaciones([]);
+    setAgenda([]);
+    setMisCitas([]);
+    setReporte(null);
+    setUsuarios([]);
+    setPassword("");
+    setRegForm({ nombre: "", apellidos: "", correo: "", telefono: "", password: "" });
   };
 
   // --- CARGA DE DATOS POR VISTA ---
@@ -143,16 +160,21 @@ export default function BooyaApp() {
 
   // Consultar disponibilidad dinámica en proceso de reserva
   useEffect(() => {
-    if (vista === "reservar" && selServicio && selBarbero && selFecha) {
+    let vigente = true;
+    setSlots([]);
+    setSelHora(null);
+    setMsgSlots("");
+    if (token && vista === "reservar" && selServicio && selBarbero && selFecha) {
       apiFetch(`/disponibilidad?id_barbero=${selBarbero}&id_servicio=${selServicio}&fecha=${selFecha}`)
         .then((d) => {
+          if (!vigente) return;
           setSlots(d.horarios_disponibles);
           setMsgSlots(d.mensaje);
-          setSelHora(null);
         })
-        .catch(() => {});
+        .catch((err) => { if (vigente) setMsgSlots(err.message); });
     }
-  }, [vista, selServicio, selBarbero, selFecha]);
+    return () => { vigente = false; };
+  }, [token, vista, selServicio, selBarbero, selFecha]);
 
   // --- ACCIONES PROCESO CITAS ---
   const confirmarCita = async () => {
@@ -215,9 +237,10 @@ export default function BooyaApp() {
   const crearBarbero = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      if (!barbForm.servicios_ids.length) throw new Error("Selecciona al menos un servicio.");
       await apiFetch("/admin/barberos", { method: "POST", body: JSON.stringify(barbForm) });
       notificar("Barbero dado de alta con jornada semanal Lunes-Sábado.");
-      setBarbForm({ nombre: "", apellidos: "", correo: "", telefono: "", especialidad: "", biografia: "", servicios_ids: [1, 2] });
+      setBarbForm({ nombre: "", apellidos: "", correo: "", telefono: "", password: "", especialidad: "", biografia: "", servicios_ids: [] as number[] });
       setBarberos(await apiFetch("/admin/barberos"));
     } catch (err: any) {
       notificar(err.message, "err");
@@ -559,12 +582,12 @@ export default function BooyaApp() {
                           <>
                             <button onClick={async () => {
                               await apiFetch(`/citas/${c.id_cita}/estado?estado=completada`, { method: "PATCH" });
-                              setAgenda(await apiFetch("/agenda"));
+                              setAgenda(await apiFetch(filtroFechaAgenda ? `/agenda?fecha=${filtroFechaAgenda}` : "/agenda"));
                               notificar("Cita marcada como completada.");
                             }} className="rounded bg-emerald-600 px-2.5 py-1 text-xs text-white">Completar</button>
                             <button onClick={async () => {
                               await apiFetch(`/citas/${c.id_cita}/estado?estado=cancelada`, { method: "PATCH" });
-                              setAgenda(await apiFetch("/agenda"));
+                              setAgenda(await apiFetch(filtroFechaAgenda ? `/agenda?fecha=${filtroFechaAgenda}` : "/agenda"));
                               notificar("Cita cancelada.");
                             }} className="rounded bg-red-600 px-2.5 py-1 text-xs text-white">Cancelar</button>
                           </>
@@ -666,6 +689,19 @@ export default function BooyaApp() {
                   <input type="email" placeholder="Correo" required value={barbForm.correo} onChange={(e) => setBarbForm({ ...barbForm, correo: e.target.value })} className="rounded border px-3 py-2 text-sm" />
                   <input placeholder="Teléfono" required value={barbForm.telefono} onChange={(e) => setBarbForm({ ...barbForm, telefono: e.target.value })} className="rounded border px-3 py-2 text-sm" />
                 </div>
+                <input type="password" autoComplete="new-password" minLength={6} maxLength={128} required placeholder="Contraseña para el barbero" value={barbForm.password}
+                  onChange={(e) => setBarbForm({ ...barbForm, password: e.target.value })} className="w-full rounded border px-3 py-2 text-sm" />
+                <fieldset className="space-y-1">
+                  <legend className="text-sm font-semibold">Servicios que realiza</legend>
+                  {servicios.map((s) => (
+                    <label key={s.id_servicio} className="flex gap-2 items-center text-sm">
+                      <input type="checkbox" checked={barbForm.servicios_ids.includes(s.id_servicio)}
+                        onChange={(e) => setBarbForm({ ...barbForm, servicios_ids: e.target.checked
+                          ? [...barbForm.servicios_ids, s.id_servicio] : barbForm.servicios_ids.filter((id) => id !== s.id_servicio) })} />
+                      {s.nombre}
+                    </label>
+                  ))}
+                </fieldset>
                 <input placeholder="Especialidad" required value={barbForm.especialidad} onChange={(e) => setBarbForm({ ...barbForm, especialidad: e.target.value })} className="w-full rounded border px-3 py-2 text-sm" />
                 <input placeholder="Biografía breve" value={barbForm.biografia} onChange={(e) => setBarbForm({ ...barbForm, biografia: e.target.value })} className="w-full rounded border px-3 py-2 text-sm" />
                 <button type="submit" className="w-full rounded-lg bg-amber-600 py-2 text-sm font-semibold text-white">Registrar Barbero</button>
