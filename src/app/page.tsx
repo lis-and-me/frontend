@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";;
+const API = "https://398a7a4c3abd68.app.lhr.life/api/v1";
 
 interface UsuarioSesion {
   id_usuario: number;
