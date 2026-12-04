@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 
-const API = "https://398a7a4c3abd68.app.lhr.life/api/v1";
+const API = "https://f5988065a64f05.app.lhr.life/api/v1";
 
 interface UsuarioSesion {
   id_usuario: number;
